@@ -1,0 +1,44 @@
+Dockerizing a Simple Web Application
+Docker
+Package the same HTML page with Nginx, then see which edits actually reach a running container.
+
+You change a headline, refresh the browser and see the old text. The file looks right in your editor. The browser is looking at a container you started yesterday. This is a useful first Docker problem because it forces us to ask where the web server gets its files.
+## Start with a tiny build context
+Use a machine with Docker running and an empty working directory. Create a folder that contains exactly the content you want visitors to see. A single HTML file is enough to demonstrate the whole deployment cycle.
+```
+mkdir -p site
+printf '%s\n' '<h1>Cloud Notes v1</h1>' > site/index.html
+```
+Create a file named Dockerfile beside the site directory. The official Nginx image already knows how to start the server. We only need to supply the page.
+```
+FROM nginx:alpine
+COPY site/ /usr/share/nginx/html/
+```
+The source path is relative to the build context. The destination is the directory that the default Nginx configuration serves inside the image. Keeping the source narrow also helps prevent accidentally publishing build scripts or unrelated documents.
+@ site/index.html|Docker build|Image · v1|Container · 8080
+## Build and run
+From the directory containing Dockerfile, run these commands in a shell. The period at the end of the build command selects the current directory as the context.
+```
+docker build -t cloud-notes:v1 .
+docker run -d --name notes-v1 -p 127.0.0.1:8080:80 cloud-notes:v1
+curl http://127.0.0.1:8080/
+```
+The first port is on the host. The second is inside the container. Binding the host side to the loopback address keeps the exercise local. A successful request should print the headline with v1 in it.
+## Make the change visible
+Edit the file on your machine and replace v1 with v2. Refresh the page on port 8080. It should still say v1 because the build copied a snapshot of that file. Now build a second image and run it beside the original.
+```
+docker build -t cloud-notes:v2 .
+docker run -d --name notes-v2 -p 127.0.0.1:8081:80 cloud-notes:v2
+curl http://127.0.0.1:8081/
+```
+Open both addresses in separate tabs. You now have a small side-by-side release comparison. If the second version has a problem, the first version is still available for inspection.
+You can also inspect the copy directly. Run docker exec notes-v1 cat /usr/share/nginx/html/index.html and compare the output with the file on your host. This takes the browser completely out of the comparison and makes it easier to decide whether the next step should be a rebuild or a closer look at caching.
+## Common mistakes
+Reusing a container name while the original exists will fail. Reusing a host port also fails when another process owns it. Check docker ps -a for names and port mappings. If the container exited immediately, inspect its logs before rebuilding the image.
+The alpine tag can point to a newer base image over time. For a reproducible release, record the exact base image digest and review updates deliberately.
+## Key takeaways
+A file on your laptop, an image and a running container have separate lifetimes. Give each release a distinct tag and check the actual response before switching traffic. When the comparison is complete, remove only the two containers created for this exercise.
+```
+docker rm -f notes-v1 notes-v2
+```
+https://docs.docker.com/get-started/docker-concepts/building-images/writing-a-dockerfile/

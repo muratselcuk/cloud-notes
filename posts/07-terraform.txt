@@ -1,0 +1,50 @@
+Infrastructure as Code with Terraform
+Terraform
+Rehearse a change with a local file and learn to read a plan before touching a cloud account.
+
+Imagine writing a deployment checklist for a second environment. Every time the blog address changes, someone has to remember to update that checklist. A small generated file gives us a way to explore how Terraform tracks a desired result, previews a change and decides when there is nothing left to do.
+## Choose a harmless resource
+This exercise uses the local provider to create one text file in a new directory. You need Terraform installed and internet access to download the provider. You do not need cloud credentials. Start with an empty folder so the example cannot replace an existing file with the same name.
+@ Configuration|Terraform plan|Apply|Local file
+Save the following configuration as main.tf. The variable supplies a default value that we can change later. The resource describes the file we want to exist after the operation.
+```
+terraform {
+  required_providers {
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+
+variable "hostname" {
+  default = "devops.muratselcuk.com"
+}
+
+resource "local_file" "release" {
+  filename = "${path.module}/release.txt"
+  content  = "Target: ${var.hostname}\n"
+}
+```
+## Read the first plan
+Initialize the directory and ask Terraform to save a plan. Review the resource name, destination and content before applying the saved plan. This example should propose a single file creation.
+```
+terraform init
+terraform plan -out=first.tfplan
+terraform show first.tfplan
+terraform apply first.tfplan
+cat release.txt
+terraform plan
+```
+Applying a saved plan proceeds without another confirmation prompt. That makes the review step especially important. The last command should now report no changes. Terraform has compared the configuration with the state and the file it can observe on disk.
+## Change one input
+Replace the default hostname in main.tf with preview.example.com and run terraform plan again. Look for the old and new content in the output. The provider may represent a content change as a replacement. Read the action symbols instead of assuming every text edit becomes an in-place update.
+Now restore the original hostname without applying the proposed change. Run the plan again. The preview should return to no changes. This is the part of the workflow I find most useful. You can explore the consequences of an edit before committing to it.
+Open release.txt in an editor after the first successful apply and compare it with the content line in the resource. The hostname came from the variable, while the file location came from the module directory. Keeping these decisions separate makes it straightforward to reuse the same naming convention across several environments.
+## Common mistakes
+A plan is a snapshot of a particular decision. If you change a variable after saving a plan, generate a fresh plan and review it again. Do not share saved plans or state files publicly. They can contain sensitive values even when terminal output hides them.
+A local file also belongs to a specific machine. Running this same configuration on another laptop can propose creation again because the file is absent there. That behavior is a reminder to choose resources that match the environment you want to manage.
+## Key takeaways
+Use a small resource to learn the rhythm of initialization, review and application. Keep the provider lock file alongside your configuration. To clean up, run terraform destroy in this isolated directory, verify that only the example file is listed and confirm removal.
+https://developer.hashicorp.com/terraform/tutorials/docker-get-started/infrastructure-as-code
+https://registry.terraform.io/providers/hashicorp/local/latest/docs/resources/file

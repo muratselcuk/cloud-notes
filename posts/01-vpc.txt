@@ -1,0 +1,41 @@
+What Makes a Subnet Public?
+Networking
+A web server and a database share one VPC. Follow the routes to see why only one should face the internet.
+
+When I set up Nginx on EC2, I could open the page by typing the server’s public IP into my browser. That small test raised a useful question. Which part of the network made that connection possible?
+
+## Start with two subnets
+Imagine a VPC with the address range 10.0.0.0/16. Put the web server in 10.0.1.0/24 and the database in 10.0.2.0/24. Both use private IPv4 addresses. Looking at the numbers alone, you cannot tell which subnet is public.
+
+## Read the route tables
+Both tables have a local route for 10.0.0.0/16. That route keeps traffic between the web server and the database inside the VPC. The web subnet has one more entry.
+
+> 0.0.0.0/0 → Internet gateway
+
+This route sends IPv4 traffic with no more specific match to the internet gateway attached to the VPC. A direct route to that gateway makes the subnet public. In this example the database subnet has only the local route, so it is isolated.
+
+## Follow a browser request
+For a direct connection over IPv4, the EC2 instance also needs a public IPv4 address. The internet gateway maps it to the instance’s private address. The security group and network ACL must permit the connection, and Nginx must be listening on the requested port.
+
+Now imagine removing the public address while keeping the route table unchanged. The subnet is still public, but the browser can no longer reach that instance directly over IPv4.
+
+## Keep the database private
+The web application connects to the database using its private address. For PostgreSQL, I would allow inbound TCP port 5432 on the database security group from the web server’s security group. That gives the application a path to the data without exposing the database to the internet.
+
+The next time I see a subnet named “public”, I’ll check its associated route table first. The name is a hint. The route is the evidence.
+
+@ Browser|Internet gateway|EC2 · Nginx|Private database
+## Inspect the route without changing it
+With the AWS CLI authenticated to your own lab account, set the region and the ID of your VPC. This read-only command lists its tables. Replace both example values with your own before running it.
+```
+aws ec2 describe-route-tables --region eu-central-1 \
+  --filters Name=vpc-id,Values=vpc-0123456789abcdef0 \
+  --query 'RouteTables[].{Table:RouteTableId,Links:Associations,Routes:Routes}'
+```
+Find the association for the web subnet. If there is no explicit association, look for the main table. Check the target of the default route and its state. A target beginning with igw- identifies an internet gateway. A route marked blackhole cannot carry traffic.
+Try a second thought experiment. Keep the public address and change the subnet association to the isolated table. The instance still has an address in the console, yet the return path to the internet has disappeared. That is why a screenshot of the address alone never proves reachability.
+## Common mistakes
+One easy mistake is to inspect the first table in the console and assume that every subnet uses it. Another is to confuse an outbound route through a NAT gateway with a direct route to an internet gateway. A private instance can initiate a connection through a public NAT gateway without becoming directly reachable from a browser on the internet.
+## Key takeaways
+Check the route, the address and the access rules separately. Each answers a different question. Where will the packet go? Which instance does the public address represent? Will that instance accept the connection? Writing down three separate answers makes a timeout much easier to investigate.
+https://docs.aws.amazon.com/vpc/latest/userguide/VPC_Internet_Gateway.html

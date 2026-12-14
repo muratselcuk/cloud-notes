@@ -1,0 +1,50 @@
+My First Kubernetes Cluster
+Kubernetes
+Run two copies of Cloud Notes locally, remove one Pod and watch the Deployment restore it.
+
+The most interesting moment in a first Kubernetes lab comes after the website works. Delete one of its Pods and watch the cluster replace it. You can see the difference between starting a process once and declaring how many copies should keep running.
+## Prepare the lab
+Use a machine with Docker, kind and kubectl installed. This walkthrough uses the cloud-notes:v1 image built in the Docker article. Rebuild it from that example if you removed it. A local kind cluster runs its nodes as containers, so leave enough memory for Docker and the Kubernetes control plane.
+```
+docker image inspect cloud-notes:v1
+kind create cluster --name notes
+kind load docker-image cloud-notes:v1 --name notes
+kubectl --context kind-notes get nodes
+```
+The image exists on your laptop before the cluster starts. Loading it makes it available to the node as well. Wait for the node to report Ready. The explicit context on each command keeps the exercise pointed at the named lab.
+## Ask for two replicas
+Create a Deployment with a specific image tag. Then expose it through a Service inside the cluster. The Service gives clients a stable destination while the set of matching Pods changes.
+```
+kubectl --context kind-notes create deployment blog --image=cloud-notes:v1 --replicas=2
+kubectl --context kind-notes rollout status deployment/blog
+kubectl --context kind-notes expose deployment blog --port=80
+kubectl --context kind-notes get pods -l app=blog
+```
+@ Deployment|ReplicaSet|Two Pods|Nginx containers
+The Deployment manages a ReplicaSet that keeps the requested number of Pods running. Two Pods on one laptop still share a failure domain. Shutting down that laptop takes both copies offline.
+## Open the page
+Use a separate terminal for the forwarding command. Keep it running while you open the local URL in a browser or make a request from the original terminal.
+```
+kubectl --context kind-notes port-forward service/blog 8080:80
+```
+```
+curl http://127.0.0.1:8080/
+```
+You should see the v1 headline. Port forwarding through a Service selects a backing Pod for the session. This is a convenient way to inspect the application, but it cannot demonstrate how ordinary Service traffic is distributed across replicas.
+## Watch a replacement
+Copy one Pod name from the earlier list and substitute it for POD_NAME below. Compare the names and ages before and after deletion. Stop the watch with Ctrl+C after the new Pod is ready.
+```
+kubectl --context kind-notes delete pod POD_NAME
+kubectl --context kind-notes get pods -l app=blog --watch
+```
+The replacement gets a new identity. The desired replica count stayed at two throughout the experiment. If the deleted Pod was handling your forwarded connection, restart the forwarding command to open a fresh session.
+For another observation, compare the creation time of the Deployment with the age of the newest Pod. The Deployment survives the replacement. That difference in lifetime explains why the Deployment is usually a better place to specify the version of the application you want to run.
+## Common mistakes
+An image pull error often means the node cannot see the image you built. Compare the full tag in the Deployment with the tag loaded into kind. If port 8080 is busy, change the local side of the forwarding command to 8081 and use that port in the browser.
+## Key takeaways
+A Deployment maintains the desired number of replicas. A Service provides a consistent way to reach matching Pods. When you are finished, stop the forwarding process and remove the disposable lab cluster with the following command.
+```
+kind delete cluster --name notes
+```
+https://kind.sigs.k8s.io/docs/user/quick-start/
+https://kubernetes.io/docs/concepts/workloads/controllers/deployment/

@@ -1,0 +1,28 @@
+How DNS Works Behind the Scenes
+Networking
+Why can two people type the same address and reach different servers just after a migration?
+
+Imagine moving Cloud Notes from a small web server to a static hosting platform. The new homepage opens on your phone, yet the laptop on your desk still shows yesterday’s headline. Both devices have the same URL. Before changing the deployment, I would check what each device thinks that name means.
+## Follow a lookup
+The browser needs an address for the hostname in the URL. It may already have one in its cache. Otherwise it asks a resolver, often through the operating system or a browser service. That resolver can also answer from memory while a cached record remains valid.
+@ Browser|Resolver|Authoritative DNS|DNS answer
+On a completely cold lookup, the recursive resolver can start at the root, follow a referral to the servers for .com and then find the authoritative servers for the domain. Those servers publish the records controlled by the domain operator. The resolver returns an answer and remembers it for later requests.
+## Read a real answer
+On a Linux or macOS machine with dig installed, use a public example domain first. This makes the exercise independent of whether the blog has launched.
+```
+dig example.com A +noall +answer
+dig example.com AAAA +noall +answer
+dig example.com NS +short
+```
+Read the first answer from left to right. You should see the name, a number in seconds, the internet class, a record type and a value. A records hold IPv4 addresses. AAAA records hold IPv6 addresses. NS records tell you which name servers are responsible for the zone.
+A CNAME is useful when a hosting provider gives you another hostname as the destination. The resolver follows that name to obtain addresses. The address bar still shows the original hostname because no HTTP redirect happened.
+## Plan for cached records
+Suppose the old record had a lifetime of one hour. A resolver that fetched it one minute before the change might keep the old answer for another 59 minutes. Reducing the lifetime at the moment of migration cannot recall copies already sitting in caches.
+For a planned move, lower the lifetime ahead of time and allow the original lifetime to pass. Then switch the record, keep the old site available during the transition and compare the answers from both networks. Restore the normal lifetime once the move is stable.
+For a useful comparison, repeat the first command after a few seconds. A decreasing lifetime usually means you are observing a cached answer. If the number jumps back up, the resolver may have refreshed the record or your request may have reached a different cache in the same service.
+## Common mistakes
+A frequent mistake is to put a full URL into a DNS record. The path belongs to HTTP. A record cannot send visitors directly to a particular article. Another mistake is to update IPv4 and forget an old IPv6 address. Devices with working IPv6 may keep reaching the previous server.
+A proxy adds another wrinkle. When a provider proxies requests, the returned addresses may belong to its edge network. Comparing them with the origin address alone will tell you very little about the deployment.
+## Key takeaways
+For a migration, write down the hostname, record type, returned value and remaining lifetime. If two computers agree on the DNS answer but show different content, move up a layer. Check the HTTP response headers and caches before making another DNS change.
+https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html

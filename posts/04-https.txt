@@ -1,0 +1,35 @@
+Nginx and HTTPS Explained
+Linux
+A working HTTP page is a good start. What changes when the browser opens a secure connection?
+
+Suppose the sample page works at a server’s public address. Now you want to send a reader a link they can open over HTTPS. There are two separate jobs here. The browser must reach the intended server and that server must prove its identity for the hostname in the link.
+## Follow the connection
+The browser resolves the name and opens a connection. During the TLS handshake it normally includes the requested hostname through Server Name Indication. Nginx uses that information to choose a certificate. The browser checks the certificate chain, its validity period and the names it covers before accepting the connection.
+@ Browser|TLS handshake|Nginx · 443|HTML response
+This example assumes Nginx terminates TLS directly. With a managed static platform, the provider usually handles the public certificate at its edge. You can leave this configuration out of a Cloudflare Pages repository.
+## Read a minimal server block
+Use a lab domain you control, pointed at your server. Obtain a valid certificate through your chosen certificate manager first. Replace the example name and both file paths below. On Ubuntu, save the block in an unused file such as /etc/nginx/conf.d/notes.conf only if that directory is included by your configuration.
+```
+server {
+    listen 443 ssl;
+    server_name notes.example.com;
+    ssl_certificate /etc/letsencrypt/live/notes.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/notes.example.com/privkey.pem;
+    root /var/www/html;
+    index index.html;
+}
+```
+The first certificate file includes the server certificate and intermediate certificates. The second path points to private key material. Keep that key on the server with restricted permissions. Never put it in the public document root, a screenshot or a Git repository.
+## Test before reloading
+Make sure the network permits the intended HTTPS traffic. Check the configuration first and reload only on success. Run the last command from a client that resolves your real hostname.
+```
+sudo nginx -t && sudo systemctl reload nginx
+curl -I https://notes.example.com/notes.html
+```
+A successful syntax check confirms that Nginx can parse the configuration and open the referenced files. The external request checks something else. It verifies the public name and certificate from a client’s point of view. Keep certificate validation enabled so the test can reveal a missing intermediate or a name mismatch.
+To separate content problems from certificate problems, open the browser’s network panel and reload the page. Inspect the document request first and the stylesheet second. An HTML response with status 200 followed by a missing stylesheet often explains an unstyled page. The successful document request already tells you that the browser completed a secure connection for that hostname.
+## Common mistakes
+A certificate for the apex domain may omit the subdomain you just created. Check the list of covered names. Also look for mixed content when a page opens but some assets disappear. An old stylesheet URL beginning with plain HTTP can cause the browser to block it. Relative paths avoid that problem for resources served by the same site.
+## Key takeaways
+Confirm that HTTPS works before adding a permanent redirect from HTTP. Then verify automatic renewal and make sure the server loads renewed certificates. A reminder before the next expiry date gives you a useful fallback while the renewal process proves itself.
+https://nginx.org/en/docs/http/configuring_https_servers.html

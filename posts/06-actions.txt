@@ -1,0 +1,49 @@
+Building a CI/CD Pipeline with GitHub Actions
+CI/CD
+Catch an empty archive before a blog update reaches the production branch.
+
+A blog can build successfully and still be broken. Imagine publishing a new article after changing the file naming convention. The generator finishes without an error, but the latest article disappears from the archive. A useful pipeline checks what readers will actually find when they open the site.
+## Decide what must be true
+For Cloud Notes I want every source article to produce an HTML file. I also want each filename to appear in the homepage links. These checks are inexpensive enough to run whenever someone proposes a change. They cover the failure that matters here without requiring a browser or access to a hosting account.
+@ Pull request|Actions checks|Merge to main|Pages deploy
+## Build a small workflow
+The example uses the structure of this blog. The repository root contains build.py and a posts directory. The generator writes static files into public. Save this workflow as .github/workflows/check.yml in a GitHub repository with Actions enabled.
+```
+name: Check blog
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python build.py
+      - run: python check.py
+```
+The runner starts with a fresh checkout. The build script recreates the output directory so a stale article cannot make a missing build look successful. The last command runs a local test that is also easy to reproduce on a laptop.
+## Check the generated output
+Here is a short version of check.py. The downloadable project also checks navigation links across all generated pages. Read the files as UTF-8 so author names and punctuation behave consistently on different operating systems.
+```
+from pathlib import Path
+home = Path("public/index.html").read_text(encoding="utf8")
+posts = list(Path("posts").glob("*.txt"))
+assert posts, "No posts found"
+for source in posts:
+    page = source.stem + ".html"
+    assert (Path("public") / page).is_file(), page
+    assert f'href="{page}"' in home, page
+```
+Try changing a link in the generated homepage locally and run the check again without rebuilding. The failing filename should tell you where to look. Rebuild to restore the correct output.
+## Connect delivery to the check
+Connect the Git repository to Cloudflare Pages and select main as the production branch. Use python3 build.py && python3 check.py as the build command and public as the output directory. The second command runs only if the first succeeds. A failed check stops this build from being published.
+To test the delivery rule, use a disposable branch and deliberately break one assertion. Look at the failing step in the Actions log and the corresponding preview build. Restore the assertion before merging. A controlled failure is a useful way to confirm that your checks can actually stop a bad release.
+## Common mistakes
+A push workflow and a hosting integration can start independently. A green check on GitHub does not automatically control the hosting service. Repeating the validation inside the hosting build keeps the deployment decision tied to the exact files being published. Where available, require the check before merging a pull request as well.
+## Key takeaways
+Keep the build reproducible and the tests close to the content. GitHub Actions gives feedback on proposed changes. Cloudflare Pages handles deployment after the production branch changes. This split keeps provider credentials out of the example workflow.
+https://docs.github.com/en/actions/tutorials/build-and-test-code/python
+https://developers.cloudflare.com/pages/configuration/build-configuration/

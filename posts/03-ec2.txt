@@ -1,0 +1,34 @@
+Deploying Your First Website on AWS EC2
+AWS
+Start with one HTML file and verify each step between an Ubuntu server and a browser.
+
+The smallest useful web deployment I can think of is a page with one recognizable sentence. A default Nginx welcome screen tells me that a server answered. A sentence I wrote tells me that the server found my file. That distinction is worth making before adding a domain, a certificate or a deployment pipeline.
+## Pick a small lab
+This walkthrough assumes an existing Ubuntu EC2 lab instance with administrative shell access and an internet connection for downloading packages. EC2 compute, disks, public IPv4 addresses and data transfer can cost money. Check the account’s pricing and credits before provisioning anything. The same local exercise works inside an Ubuntu virtual machine.
+@ Browser|Public IPv4|EC2 · Nginx|index.html
+For a direct IPv4 test, the instance needs a public address and a subnet with a working route to an internet gateway. Limit inbound HTTP to your own test address for this exercise. Use an existing administrative session or an approved connection method. Keep the page free of personal data because this first test uses plain HTTP.
+## Install the server
+On the Ubuntu instance, refresh the package index and install the distribution package. The last line checks the service independently of any browser.
+```
+sudo apt update
+sudo apt install -y nginx
+sudo systemctl enable --now nginx
+systemctl is-active nginx
+curl -I http://127.0.0.1/
+```
+Look for an active service and a successful HTTP response. If the local request fails, check the service status and configuration before touching cloud networking. At this point the request never leaves the instance.
+## Publish a recognizable page
+On a fresh Ubuntu Nginx installation the default document root is usually /var/www/html. Verify the active root first. Use a separate filename so you can run this test without replacing the default homepage.
+```
+sudo nginx -T 2>&1 | grep 'root '
+printf '%s\n' '<h1>Cloud Notes on EC2</h1>' | sudo tee /var/www/html/notes.html
+curl http://127.0.0.1/notes.html
+```
+Now open the same path from your laptop using the public IPv4 address shown in the EC2 console. Type the HTTP scheme explicitly. Some browsers try HTTPS first, and we have not configured a certificate yet.
+Keep the browser path identical during this comparison. Opening the root address instead of /notes.html tests the default index page. It is entirely possible for the default screen and your new article to be available at the same time, each under a different path on the same machine.
+## Common mistakes
+A timeout on the laptop after a successful local request is a reason to inspect the network path. Confirm the current public address, route table, security group, network ACL and host firewall. A response with status 404 gives you different evidence. An HTTP server answered, so inspect the selected server block and the path it uses for files.
+One more trap is a stale address saved in a bookmark. An automatically assigned public IPv4 address can change after an instance is stopped and started again. Compare your bookmark with the current console value.
+## Key takeaways
+Test the process, the local URL and the external URL in that order. Keep a short record of what each test proved. When the lab ends, remove temporary rules and review any resources that still incur charges. Stopping a machine can leave billable storage behind.
+https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EC2_GetStarted.html

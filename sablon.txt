@@ -1,0 +1,15 @@
+Article title
+Networking
+A short summary for the homepage.
+date=2026-12-22
+Opening paragraph.
+## How it works
+@ Client|Server|Response
+```
+echo "Cloud Notes"
+```
+## Common mistakes
+Explain one mistake.
+## Key takeaways
+Summarize the lesson.
+https://example.com
